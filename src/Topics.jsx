@@ -108,6 +108,8 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
   const [note, setNote] = useState('')
   const [editId, setEditId] = useState(null)
   const [openNote, setOpenNote] = useState(null)
+  const [openLog, setOpenLog] = useState(null)
+  const entriesOf = (pid) => logs.filter((l) => l.kind === 'note' && l.practice_id === pid)
   const [manage, setManage] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -186,10 +188,12 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
                 <button className="tp-box" disabled={busy} onClick={(e) => { e.stopPropagation(); toggle(p) }} aria-label={on ? '取消打卡' : '打卡'}>{on ? '✓' : ''}</button>
                 <span className="tp-pt">{p.title}</span>
                 {p.note && !manage && <button className="tp-info" onClick={(e) => { e.stopPropagation(); setOpenNote(openNote === p.id ? null : p.id) }} aria-label="說明">{openNote === p.id ? '▴' : '▾'}</button>}
+                {!manage && <PlusBtn n={entriesOf(p.id).length} on={openLog === p.id} click={(e) => { e.stopPropagation(); setOpenLog(openLog === p.id ? null : p.id) }} />}
                 {manage && <button className="tp-link" onClick={(e) => { e.stopPropagation(); setEditId(p.id) }}>編輯</button>}
                 {manage && <button className="tp-x" onClick={(e) => { e.stopPropagation(); delPractice(p) }} aria-label="刪除">×</button>}
               </div>
               {openNote === p.id && p.note && <div className="tp-note">{p.note}</div>}
+              {openLog === p.id && !manage && <ItemLog topicId={topic.id} item={p} entries={entriesOf(p.id)} reload={reload} del={delNote} />}
             </div>
           )
         })}
@@ -205,10 +209,12 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
             <div key={p.id} className="tp-trap">
               <div className="tp-trap-h">
                 <span className="tp-pt">{p.title}</span>
+                {!manage && <PlusBtn n={entriesOf(p.id).length} on={openLog === p.id} click={() => setOpenLog(openLog === p.id ? null : p.id)} />}
                 {manage && <button className="tp-link" onClick={() => setEditId(p.id)}>編輯</button>}
                 {manage && <button className="tp-x" onClick={() => delPractice(p)} aria-label="刪除">×</button>}
               </div>
               {p.note && <div className="tp-note">{p.note}</div>}
+              {openLog === p.id && !manage && <ItemLog topicId={topic.id} item={p} entries={entriesOf(p.id)} reload={reload} del={delNote} />}
             </div>
           ))}
         <AddItem topicId={topic.id} kind="trap" order={practices.length} ph="加一個陷阱" onAdded={reload} />
@@ -228,7 +234,7 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
             <div className="tp-dl">{dayLabel(g.d)}</div>
             {g.items.map((l) => l.kind === 'check'
               ? <div key={l.id} className="tp-ev chk">✓ {pn[l.practice_id] || '練習'}</div>
-              : <div key={l.id} className="tp-ev note" onClick={() => delNote(l)}>{l.body}</div>)}
+              : <div key={l.id} className="tp-ev note" onClick={() => delNote(l)}>{l.practice_id && pn[l.practice_id] && <b className="tp-tag">{pn[l.practice_id]}</b>}{l.body}</div>)}
           </div>
         ))}
         {groups.length > 0 && <div className="muted tp-hint">點一則感想可刪除</div>}
@@ -236,6 +242,41 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
 
       {editing && <TopicEditor topic={editing} onClose={closeEdit} onSaved={saved} onDeleted={deleted} />}
     </>
+  )
+}
+
+function PlusBtn({ n, on, click }) {
+  return <button className={'tp-plus' + (on ? ' on' : '') + (n ? ' has' : '')} onClick={click} aria-label="加記錄">{n ? '+' + n : '＋'}</button>
+}
+
+function ItemLog({ topicId, item, entries, reload, del }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const add = async () => {
+    if (!text.trim()) return
+    setBusy(true); setErr('')
+    const { error } = await supabase.from('topic_logs').insert({ topic_id: topicId, practice_id: item.id, kind: 'note', body: text.trim(), log_date: todayStr() })
+    setBusy(false)
+    if (error) { setErr(error.message); return }
+    setText(''); reload()
+  }
+  return (
+    <div className="tp-ilog">
+      {entries.map((l, i) => (
+        <div key={l.id} className="tp-ie" onClick={() => del(l)}>
+          <span className="tp-in">+{entries.length - i}</span>
+          <span className="tp-id">{dayLabel(l.log_date)}</span>
+          <div className="tp-it">{l.body}</div>
+        </div>
+      ))}
+      <div className="tp-add">
+        <input placeholder="加一則(例如:今天又遇到…)" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <button className="ghost" onClick={add} disabled={busy || !text.trim()}>加入</button>
+      </div>
+      {err && <div className="err">{err}</div>}
+      {entries.length > 0 && <div className="muted tp-hint">點一則可刪除</div>}
+    </div>
   )
 }
 
