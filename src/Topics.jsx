@@ -182,10 +182,10 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
         {practices.map((p) => {
           const on = !!checked(p.id)
           return (
-            <div key={p.id} className={'tp-pr' + (on ? ' on' : '')}>
-              <button className="tp-box" disabled={busy} onClick={() => toggle(p)} aria-label={on ? '取消打卡' : '打卡'}>{on ? '✓' : ''}</button>
-              <span className="tp-pt" onClick={() => !manage && toggle(p)}>{p.title}</span>
-              {manage && <button className="tp-x" onClick={() => delPractice(p)} aria-label="刪除">×</button>}
+            <div key={p.id} className={'tp-pr' + (on ? ' on' : '')} onClick={() => !manage && !busy && toggle(p)}>
+              <button className="tp-box" disabled={busy} onClick={(e) => { e.stopPropagation(); toggle(p) }} aria-label={on ? '取消打卡' : '打卡'}>{on ? '✓' : ''}</button>
+              <span className="tp-pt">{p.title}</span>
+              {manage && <button className="tp-x" onClick={(e) => { e.stopPropagation(); delPractice(p) }} aria-label="刪除">×</button>}
             </div>
           )
         })}

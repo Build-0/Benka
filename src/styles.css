@@ -670,3 +670,9 @@ mark { background: #ffe38a; color: inherit; border-radius: 3px; padding: 0 1px; 
 .tp-hint { font-size: 12px; text-align: center; }
 .tp-rd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; }
 .tp-rd select { font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.tp-pr { min-height: 56px; cursor: pointer; }
+.tp-pr .tp-box { width: 38px; height: 38px; font-size: 22px; }
+.tp-pr .tp-pt { padding: 10px 0; }
+.tp-add input, .tp-save { min-height: 44px; }
+.navbtn { min-width: 0; padding: 0 2px; }
+@media (max-width: 420px) { .navbtn { font-size: 11px; } }
