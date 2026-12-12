@@ -7,6 +7,7 @@ import Ideas from './Ideas.jsx'
 import Supplements from './Supplements.jsx'
 import Board from './Board.jsx'
 import Ability from './Ability.jsx'
+import Habits from './Habits.jsx'
 import { VersionBadge, UpdatePrompt } from './Version.jsx'
 
 // 之後每個模組加落呢個表，手機底部分頁 / 闊畫面側邊欄會自動出現。
@@ -15,6 +16,7 @@ const MODULES = [
   { key: 'supp', label: '保健品', icon: 'pill' },
   { key: 'board', label: '看板', icon: 'calendar-time' },
   { key: 'ability', label: '鍛煉', icon: 'barbell' },
+  { key: 'habits', label: '習慣', icon: 'heart' },
 ]
 
 export default function App() {
@@ -62,6 +64,7 @@ export default function App() {
         {tab === 'supp' && <Supplements />}
         {tab === 'board' && <Board />}
         {tab === 'ability' && <Ability />}
+        {tab === 'habits' && <Habits />}
       </main>
 
       {menu && (
