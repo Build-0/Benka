@@ -14,19 +14,20 @@ import { VersionBadge, UpdatePrompt } from './Version.jsx'
 // 之後每個模組加落呢個表，手機底部分頁 / 闊畫面側邊欄會自動出現。
 const MODULES = [
   { key: 'ideas', label: '想法', icon: 'bulb' },
-  { key: 'supp', label: '保健品', icon: 'pill', more: true },
+  { key: 'supp', label: '保健品', icon: 'pill', more: true, sub: '每日服用清單', color: '#3f7fbf' },
   { key: 'board', label: '看板', icon: 'calendar-time' },
   { key: 'ability', label: '鍛煉', icon: 'barbell' },
-  { key: 'habits', label: '習慣', icon: 'heart', more: true },
+  { key: 'habits', label: '習慣', icon: 'heart', more: true, sub: '對身心有益的小事', color: '#c97a8f' },
   { key: 'topics', label: '主題', icon: 'wave' },
 ]
 
 export default function App() {
   const [session, setSession] = useState(undefined)
   const [menu, setMenu] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [tab, setTab] = useState(() => {
     const t = cget('tab')
-    return t === 'more' || MODULES.some((m) => m.key === t) ? t : 'ideas'
+    return MODULES.some((m) => m.key === t) ? t : 'ideas'
   })
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export default function App() {
   }, [])
 
   const isMoreSub = MODULES.some((m) => m.more && m.key === tab)
-  const go = (k) => { setTab(k); cset('tab', k); window.scrollTo(0, 0) }
+  const go = (k) => { setMoreOpen(false); setTab(k); cset('tab', k); window.scrollTo(0, 0) }
   const logout = async () => { cclear(); setMenu(false); await supabase.auth.signOut() }
 
   if (session === undefined) return <div className="center muted">載入中…</div>
@@ -53,7 +54,7 @@ export default function App() {
             <span>{m.label}</span>
           </button>
         ))}
-        <button className={'navbtn moreb' + (tab === 'more' || isMoreSub ? ' on' : '')} onClick={() => go('more')}>
+        <button className={'navbtn moreb' + (isMoreSub || moreOpen ? ' on' : '')} onClick={() => setMoreOpen(true)}>
           <Icon n="layout-grid" />
           <span>更多</span>
         </button>
@@ -67,19 +68,6 @@ export default function App() {
           <VersionBadge />
           <button className="acct" onClick={() => setMenu(true)} aria-label="帳戶"><Icon n="user" /></button>
         </div>
-        {isMoreSub && <button className="tp-back moreback" onClick={() => go('more')}>‹ 更多</button>}
-        {tab === 'more' && (
-          <>
-            <h1 className="more-h">更多</h1>
-            <div className="more-list">
-              {MODULES.filter((m) => m.more).map((m) => (
-                <button key={m.key} className="more-item" onClick={() => go(m.key)}>
-                  <Icon n={m.icon} /><span>{m.label}</span><i>›</i>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
         {tab === 'ideas' && <Ideas />}
         {tab === 'supp' && <Supplements />}
         {tab === 'board' && <Board />}
@@ -87,6 +75,23 @@ export default function App() {
         {tab === 'habits' && <Habits />}
         {tab === 'topics' && <Topics />}
       </main>
+
+      {moreOpen && (
+        <div className="backdrop moresheet" onMouseDown={(e) => e.target === e.currentTarget && setMoreOpen(false)}>
+          <div className="msheet">
+            <div className="msheet-h"><h2>更多模組</h2><button className="ghost" onClick={() => setMoreOpen(false)}>關閉</button></div>
+            <div className="mgrid">
+              {MODULES.filter((m) => m.more).map((m) => (
+                <button key={m.key} className="mcard" onClick={() => go(m.key)}>
+                  <span className="mico" style={{ color: m.color }}><Icon n={m.icon} /></span>
+                  <b>{m.label}</b>
+                  <span>{m.sub}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {menu && (
         <div className="backdrop upd" onMouseDown={(e) => e.target === e.currentTarget && setMenu(false)}>
