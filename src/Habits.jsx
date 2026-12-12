@@ -84,6 +84,7 @@ function Editor({ item, onClose, onSaved }) {
   const [when, setWhen] = useState(item.when_text || '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [mode, setMode] = useState(isNew ? 'edit' : 'read')
 
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -122,6 +123,29 @@ function Editor({ item, onClose, onSaved }) {
     if (error) setErr(error.message); else onSaved()
   }
 
+  if (mode === 'read') {
+    const k = kindOf(item.kind)
+    return (
+      <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="sheet reader" style={{ '--c': k.color }}>
+          <div className="sheet-head">
+            <span className="rmeta">{k.label}{item.when_text ? ' · ' + item.when_text : ''}</span>
+            <button type="button" className="x" onClick={onClose} aria-label="關閉"><Icon n="x" /></button>
+          </div>
+          <div className="sheet-body">
+            <h2 className="rtitle">{item.title}</h2>
+            {item.why ? <div className="rcontent">{item.why}</div> : <div className="muted">(沒有內容)</div>}
+          </div>
+          <div className="actions">
+            <span className="sp" />
+            <button type="button" className="ghost" onClick={onClose}>關閉</button>
+            <button type="button" className="primary" onClick={() => setMode('edit')}>編輯</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form className="sheet" onSubmit={save}>
@@ -137,7 +161,7 @@ function Editor({ item, onClose, onSaved }) {
             ))}
           </div>
           <input placeholder="什麼時候(選填,例如:上班日早上)" value={when} onChange={(e) => setWhen(e.target.value)} />
-          <textarea placeholder="好處或原因(選填)" rows={4} value={why} onChange={(e) => setWhy(e.target.value)} />
+          <textarea placeholder="好處或原因(選填)" rows={10} value={why} onChange={(e) => setWhy(e.target.value)} />
           {err && <div className="err">{err}</div>}
         </div>
         <div className="actions">
