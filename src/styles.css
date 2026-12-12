@@ -676,3 +676,15 @@ mark { background: #ffe38a; color: inherit; border-radius: 3px; padding: 0 1px; 
 .tp-add input, .tp-save { min-height: 44px; }
 .navbtn { min-width: 0; padding: 0 2px; }
 @media (max-width: 420px) { .navbtn { font-size: 11px; } }
+.tp-info { flex: none; border: 0; background: none; color: var(--muted); font-size: 18px; width: 40px; height: 40px; cursor: pointer; }
+.tp-note { margin: 0 0 8px 50px; padding: 8px 12px; background: #eef2f7; border-radius: 10px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; color: #3d4f63; }
+.tp-sec.trap { border-left: 5px solid #cf6f4e; }
+.tp-trap { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.tp-trap-h { display: flex; align-items: center; gap: 8px; }
+.tp-trap-h .tp-pt { flex: 1; font-size: 16px; font-weight: 600; }
+.tp-trap .tp-note { margin: 6px 0 0 0; background: #fbeee8; color: #7a3a22; }
+.tp-addbox { margin-top: 10px; display: grid; gap: 8px; }
+.tp-addbox .tp-add { margin-top: 0; }
+.tp-addbox textarea, .tp-addbox input { width: 100%; }
+.tp-addbox.edit { padding: 10px 0; }
+.tp-eb { display: flex; justify-content: flex-end; gap: 8px; }

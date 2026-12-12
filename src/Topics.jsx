@@ -79,7 +79,7 @@ export default function Topics() {
       {topics && topics.length === 0 && !err && <div className="empty muted">還沒有主題,按右下角「＋」建立第一個。</div>}
       <div className="tp-list">
         {(topics || []).map((t) => {
-          const ps = pr.filter((x) => x.topic_id === t.id)
+          const ps = pr.filter((x) => x.topic_id === t.id && x.kind !== 'trap')
           const ls = logs.filter((x) => x.topic_id === t.id)
           const done = ps.filter((x) => ls.some((l) => l.kind === 'check' && l.practice_id === x.id && l.log_date === t0)).length
           const s = stat(ls)
@@ -106,7 +106,8 @@ export default function Topics() {
 function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit, saved, deleted }) {
   const t0 = todayStr()
   const [note, setNote] = useState('')
-  const [newP, setNewP] = useState('')
+  const [editId, setEditId] = useState(null)
+  const [openNote, setOpenNote] = useState(null)
   const [manage, setManage] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -114,7 +115,9 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
   const s = stat(logs)
   const nudge = topic.remind_days > 0 && (s.since === null || s.since >= topic.remind_days)
   const checked = (pid) => logs.find((l) => l.kind === 'check' && l.practice_id === pid && l.log_date === t0)
-  const done = practices.filter((x) => checked(x.id)).length
+  const doItems = practices.filter((x) => x.kind !== 'trap')
+  const traps = practices.filter((x) => x.kind === 'trap')
+  const done = doItems.filter((x) => checked(x.id)).length
 
   const run = async (fn) => {
     setBusy(true); setErr('')
@@ -132,11 +135,6 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
     if (!note.trim()) return
     await run(() => supabase.from('topic_logs').insert({ topic_id: topic.id, kind: 'note', body: note.trim(), log_date: t0 }))
     setNote('')
-  }
-  const addPractice = async () => {
-    if (!newP.trim()) return
-    await run(() => supabase.from('topic_practices').insert({ topic_id: topic.id, title: newP.trim(), sort_order: practices.length }))
-    setNewP('')
   }
   const delPractice = (p) => window.confirm(`刪除練習「${p.title}」?相關打卡紀錄也會一併刪除。`) && run(() => supabase.from('topic_practices').delete().eq('id', p.id))
   const delNote = (l) => window.confirm('刪除這則記錄?') && run(() => supabase.from('topic_logs').delete().eq('id', l.id))
@@ -175,24 +173,45 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
 
       <section className="tp-sec">
         <div className="tp-sh">
-          <h2>今日練習 <span className="muted">{practices.length ? `${done}/${practices.length}` : ''}</span></h2>
-          {practices.length > 0 && <button className="tp-link" onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>}
+          <h2>需要做 <span className="muted">{doItems.length ? `今日 ${done}/${doItems.length}` : ''}</span></h2>
+          {practices.length > 0 && <button className="tp-link" onClick={() => { setManage(!manage); setEditId(null) }}>{manage ? '完成' : '管理'}</button>}
         </div>
-        {practices.length === 0 && <div className="muted tp-empty">先加入幾個固定要做的小練習。</div>}
-        {practices.map((p) => {
+        {doItems.length === 0 && <div className="muted tp-empty">加入固定要做的小練習。</div>}
+        {doItems.map((p) => {
           const on = !!checked(p.id)
+          if (editId === p.id) return <ItemEdit key={p.id} item={p} onDone={() => { setEditId(null); reload() }} />
           return (
-            <div key={p.id} className={'tp-pr' + (on ? ' on' : '')} onClick={() => !manage && !busy && toggle(p)}>
-              <button className="tp-box" disabled={busy} onClick={(e) => { e.stopPropagation(); toggle(p) }} aria-label={on ? '取消打卡' : '打卡'}>{on ? '✓' : ''}</button>
-              <span className="tp-pt">{p.title}</span>
-              {manage && <button className="tp-x" onClick={(e) => { e.stopPropagation(); delPractice(p) }} aria-label="刪除">×</button>}
+            <div key={p.id}>
+              <div className={'tp-pr' + (on ? ' on' : '')} onClick={() => !manage && !busy && toggle(p)}>
+                <button className="tp-box" disabled={busy} onClick={(e) => { e.stopPropagation(); toggle(p) }} aria-label={on ? '取消打卡' : '打卡'}>{on ? '✓' : ''}</button>
+                <span className="tp-pt">{p.title}</span>
+                {p.note && !manage && <button className="tp-info" onClick={(e) => { e.stopPropagation(); setOpenNote(openNote === p.id ? null : p.id) }} aria-label="說明">{openNote === p.id ? '▴' : '▾'}</button>}
+                {manage && <button className="tp-link" onClick={(e) => { e.stopPropagation(); setEditId(p.id) }}>編輯</button>}
+                {manage && <button className="tp-x" onClick={(e) => { e.stopPropagation(); delPractice(p) }} aria-label="刪除">×</button>}
+              </div>
+              {openNote === p.id && p.note && <div className="tp-note">{p.note}</div>}
             </div>
           )
         })}
-        <div className="tp-add">
-          <input placeholder="加一個練習(例如:喝水前先深呼吸三次)" value={newP} onChange={(e) => setNewP(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addPractice()} />
-          <button className="ghost" onClick={addPractice} disabled={busy || !newP.trim()}>加入</button>
-        </div>
+        <AddItem topicId={topic.id} kind="do" order={practices.length} ph="加一個要做的事" onAdded={reload} />
+      </section>
+
+      <section className="tp-sec trap">
+        <div className="tp-sh"><h2>陷阱 <span className="muted">{traps.length ? `${traps.length} 個` : ''}</span></h2></div>
+        {traps.length === 0 && <div className="muted tp-empty">記下容易令你失去步調、需要避開的事。</div>}
+        {traps.map((p) => editId === p.id
+          ? <ItemEdit key={p.id} item={p} onDone={() => { setEditId(null); reload() }} />
+          : (
+            <div key={p.id} className="tp-trap">
+              <div className="tp-trap-h">
+                <span className="tp-pt">{p.title}</span>
+                {manage && <button className="tp-link" onClick={() => setEditId(p.id)}>編輯</button>}
+                {manage && <button className="tp-x" onClick={() => delPractice(p)} aria-label="刪除">×</button>}
+              </div>
+              {p.note && <div className="tp-note">{p.note}</div>}
+            </div>
+          ))}
+        <AddItem topicId={topic.id} kind="trap" order={practices.length} ph="加一個陷阱" onAdded={reload} />
       </section>
 
       <section className="tp-sec">
@@ -217,6 +236,53 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
 
       {editing && <TopicEditor topic={editing} onClose={closeEdit} onSaved={saved} onDeleted={deleted} />}
     </>
+  )
+}
+
+function AddItem({ topicId, kind, order, ph, onAdded }) {
+  const [title, setTitle] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const add = async () => {
+    if (!title.trim()) return
+    setBusy(true); setErr('')
+    const { error } = await supabase.from('topic_practices').insert({ topic_id: topicId, kind, title: title.trim(), note: note.trim() || null, sort_order: order })
+    setBusy(false)
+    if (error) { setErr(error.message); return }
+    setTitle(''); setNote(''); onAdded()
+  }
+  return (
+    <div className="tp-addbox">
+      <div className="tp-add">
+        <input placeholder={ph} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <button className="ghost" onClick={add} disabled={busy || !title.trim()}>加入</button>
+      </div>
+      {title.trim() && <textarea rows={2} placeholder={kind === 'trap' ? '點算?(選填,例如:停一停,問自己想先做邊樣)' : '說明或原因(選填)'} value={note} onChange={(e) => setNote(e.target.value)} />}
+      {err && <div className="err">{err}</div>}
+    </div>
+  )
+}
+
+function ItemEdit({ item, onDone }) {
+  const [title, setTitle] = useState(item.title)
+  const [note, setNote] = useState(item.note || '')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const save = async () => {
+    if (!title.trim()) return
+    setBusy(true); setErr('')
+    const { error } = await supabase.from('topic_practices').update({ title: title.trim(), note: note.trim() || null }).eq('id', item.id)
+    setBusy(false)
+    if (error) setErr(error.message); else onDone()
+  }
+  return (
+    <div className="tp-addbox edit">
+      <input value={title} onChange={(e) => setTitle(e.target.value)} />
+      <textarea rows={6} value={note} onChange={(e) => setNote(e.target.value)} placeholder="說明(選填)" />
+      {err && <div className="err">{err}</div>}
+      <div className="tp-eb"><button className="ghost" onClick={onDone}>取消</button><button className="primary" onClick={save} disabled={busy || !title.trim()}>儲存</button></div>
+    </div>
   )
 }
 

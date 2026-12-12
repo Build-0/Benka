@@ -7,7 +7,6 @@ import Ideas from './Ideas.jsx'
 import Supplements from './Supplements.jsx'
 import Board from './Board.jsx'
 import Ability from './Ability.jsx'
-import Habits from './Habits.jsx'
 import Topics from './Topics.jsx'
 import { VersionBadge, UpdatePrompt } from './Version.jsx'
 
@@ -17,7 +16,6 @@ const MODULES = [
   { key: 'supp', label: '保健品', icon: 'pill' },
   { key: 'board', label: '看板', icon: 'calendar-time' },
   { key: 'ability', label: '鍛煉', icon: 'barbell' },
-  { key: 'habits', label: '習慣', icon: 'heart' },
   { key: 'topics', label: '主題', icon: 'wave' },
 ]
 
@@ -66,7 +64,6 @@ export default function App() {
         {tab === 'supp' && <Supplements />}
         {tab === 'board' && <Board />}
         {tab === 'ability' && <Ability />}
-        {tab === 'habits' && <Habits />}
         {tab === 'topics' && <Topics />}
       </main>
 
