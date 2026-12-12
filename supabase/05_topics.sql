@@ -1,0 +1,2 @@
+-- 主題:topics / topic_practices / topic_logs(已用 migration 建立,此檔作備份)
+-- topics: 主題+核心句+幾天無記錄提醒; topic_practices: 固定練習; topic_logs: 打卡(check)與所思所想(note)

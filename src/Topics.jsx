@@ -1,0 +1,292 @@
+import { useEffect, useRef, useState } from 'react'
+import { supabase } from './supabase.js'
+import { cget, cset } from './cache.js'
+import Icon from './Icon.jsx'
+import Hero from './Hero.jsx'
+
+const p2 = (n) => String(n).padStart(2, '0')
+const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+const todayStr = () => ymd(new Date())
+const dayDiff = (a, b) => Math.round((new Date(a + 'T00:00') - new Date(b + 'T00:00')) / 86400000)
+const WD = ['日', '一', '二', '三', '四', '五', '六']
+const dayLabel = (s) => {
+  const d = dayDiff(todayStr(), s)
+  const dt = new Date(s + 'T00:00')
+  const base = `${dt.getMonth() + 1}/${dt.getDate()}(${WD[dt.getDay()]})`
+  return d === 0 ? '今天 ' + base : d === 1 ? '昨天 ' + base : base
+}
+
+// 由紀錄算連續日數、距離上次幾日
+function stat(logs) {
+  const days = new Set(logs.map((l) => l.log_date))
+  const t = todayStr()
+  let cur = new Date()
+  if (!days.has(t)) cur.setDate(cur.getDate() - 1)
+  let streak = 0
+  while (days.has(ymd(cur))) { streak++; cur.setDate(cur.getDate() - 1) }
+  const last = [...days].sort().pop()
+  return { streak, since: last ? dayDiff(t, last) : null }
+}
+
+export default function Topics() {
+  const [topics, setTopics] = useState(() => cget('topics'))
+  const [pr, setPr] = useState(() => cget('topic-pr') || [])
+  const [logs, setLogs] = useState(() => cget('topic-logs') || [])
+  const [err, setErr] = useState('')
+  const [openId, setOpenId] = useState(() => cget('topic-open') || null)
+  const [editing, setEditing] = useState(null)
+
+  const load = async () => {
+    const [a, b, c] = await Promise.all([
+      supabase.from('topics').select('*').order('created_at'),
+      supabase.from('topic_practices').select('*').order('sort_order').order('created_at'),
+      supabase.from('topic_logs').select('*').order('created_at', { ascending: false }).limit(1000),
+    ])
+    const e = a.error || b.error || c.error
+    if (e) { setErr(e.message); setTopics((t) => t || []); return }
+    setErr(''); setTopics(a.data); setPr(b.data); setLogs(c.data)
+    cset('topics', a.data); cset('topic-pr', b.data); cset('topic-logs', c.data)
+  }
+  useEffect(() => { load() }, [])
+  const open = (id) => { setOpenId(id); cset('topic-open', id); window.scrollTo(0, 0) }
+
+  const cur = (topics || []).find((t) => t.id === openId)
+  if (cur) {
+    return (
+      <Detail
+        topic={cur}
+        practices={pr.filter((x) => x.topic_id === cur.id)}
+        logs={logs.filter((x) => x.topic_id === cur.id)}
+        reload={load}
+        back={() => open(null)}
+        edit={() => setEditing(cur)}
+        editing={editing}
+        closeEdit={() => setEditing(null)}
+        saved={() => { setEditing(null); load() }}
+        deleted={() => { setEditing(null); open(null); load() }}
+      />
+    )
+  }
+
+  const t0 = todayStr()
+  return (
+    <>
+      <Hero
+        title="主題"
+        icon="wave"
+        sub={topics ? '圍繞一個主題,持續練習和記錄' : '載入中…'}
+        action={<button className="primary add" onClick={() => setEditing({})}><Icon n="plus" />新增</button>}
+      />
+      {err && <div className="card errbox">讀取失敗:{err}</div>}
+      {topics && topics.length === 0 && !err && <div className="empty muted">還沒有主題,按右下角「＋」建立第一個。</div>}
+      <div className="tp-list">
+        {(topics || []).map((t) => {
+          const ps = pr.filter((x) => x.topic_id === t.id)
+          const ls = logs.filter((x) => x.topic_id === t.id)
+          const done = ps.filter((x) => ls.some((l) => l.kind === 'check' && l.practice_id === x.id && l.log_date === t0)).length
+          const s = stat(ls)
+          const nudge = s.since === null || s.since >= t.remind_days
+          return (
+            <article key={t.id} className="tp-card" onClick={() => open(t.id)}>
+              <h3>{t.title}</h3>
+              {t.motto && <p>{t.motto}</p>}
+              <div className="tp-meta">
+                {ps.length > 0 && <span className={done === ps.length ? 'ok' : ''}>今日 {done}/{ps.length}</span>}
+                <span>{s.streak > 0 ? `連續 ${s.streak} 天` : '未開始連續'}</span>
+                {nudge && <span className="warn">{s.since === null ? '還沒有記錄' : `已 ${s.since} 天沒記錄`}</span>}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+      <button className="fab" onClick={() => setEditing({})} aria-label="新增主題"><Icon n="plus" /></button>
+      {editing && <TopicEditor topic={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} onDeleted={() => { setEditing(null); load() }} />}
+    </>
+  )
+}
+
+function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit, saved, deleted }) {
+  const t0 = todayStr()
+  const [note, setNote] = useState('')
+  const [newP, setNewP] = useState('')
+  const [manage, setManage] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const pn = Object.fromEntries(practices.map((x) => [x.id, x.title]))
+  const s = stat(logs)
+  const nudge = s.since === null || s.since >= topic.remind_days
+  const checked = (pid) => logs.find((l) => l.kind === 'check' && l.practice_id === pid && l.log_date === t0)
+  const done = practices.filter((x) => checked(x.id)).length
+
+  const run = async (fn) => {
+    setBusy(true); setErr('')
+    const { error } = await fn()
+    setBusy(false)
+    if (error) setErr(error.message); else reload()
+  }
+  const toggle = (p) => {
+    const c = checked(p.id)
+    return run(() => c
+      ? supabase.from('topic_logs').delete().eq('id', c.id)
+      : supabase.from('topic_logs').insert({ topic_id: topic.id, kind: 'check', practice_id: p.id, log_date: t0 }))
+  }
+  const addNote = async () => {
+    if (!note.trim()) return
+    await run(() => supabase.from('topic_logs').insert({ topic_id: topic.id, kind: 'note', body: note.trim(), log_date: t0 }))
+    setNote('')
+  }
+  const addPractice = async () => {
+    if (!newP.trim()) return
+    await run(() => supabase.from('topic_practices').insert({ topic_id: topic.id, title: newP.trim(), sort_order: practices.length }))
+    setNewP('')
+  }
+  const delPractice = (p) => window.confirm(`刪除練習「${p.title}」?相關打卡紀錄也會一併刪除。`) && run(() => supabase.from('topic_practices').delete().eq('id', p.id))
+  const delNote = (l) => window.confirm('刪除這則記錄?') && run(() => supabase.from('topic_logs').delete().eq('id', l.id))
+
+  // 時間線:按日分組
+  const groups = []
+  logs.forEach((l) => {
+    let g = groups.find((x) => x.d === l.log_date)
+    if (!g) { g = { d: l.log_date, items: [] }; groups.push(g) }
+    g.items.push(l)
+  })
+  groups.sort((a, b) => (a.d < b.d ? 1 : -1))
+
+  return (
+    <>
+      <button className="tp-back" onClick={back}>‹ 全部主題</button>
+      <header className="tp-head">
+        <div className="tp-title">
+          <h1>{topic.title}</h1>
+          <button className="ghost" onClick={edit}>編輯</button>
+        </div>
+        {topic.motto && <div className="tp-motto">{topic.motto}</div>}
+        <div className="tp-meta lt">
+          <span>連續 {s.streak} 天</span>
+          {s.since !== null && <span>{s.since === 0 ? '今天已有記錄' : `距上次 ${s.since} 天`}</span>}
+        </div>
+      </header>
+
+      {nudge && (
+        <div className="tp-nudge">
+          {s.since === null ? '還沒有任何記錄,今天就從一個小練習或一句感想開始。' : `已經 ${s.since} 天沒有記錄,今天做一個小練習或寫一句?`}
+          {(() => { const last = logs.find((l) => l.kind === 'note'); return last ? <div className="q">上次你寫過:「{last.body.length > 50 ? last.body.slice(0, 50) + '…' : last.body}」</div> : null })()}
+        </div>
+      )}
+      {err && <div className="card errbox">{err}</div>}
+
+      <section className="tp-sec">
+        <div className="tp-sh">
+          <h2>今日練習 <span className="muted">{practices.length ? `${done}/${practices.length}` : ''}</span></h2>
+          {practices.length > 0 && <button className="tp-link" onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>}
+        </div>
+        {practices.length === 0 && <div className="muted tp-empty">先加入幾個固定要做的小練習。</div>}
+        {practices.map((p) => {
+          const on = !!checked(p.id)
+          return (
+            <div key={p.id} className={'tp-pr' + (on ? ' on' : '')}>
+              <button className="tp-box" disabled={busy} onClick={() => toggle(p)} aria-label={on ? '取消打卡' : '打卡'}>{on ? '✓' : ''}</button>
+              <span className="tp-pt" onClick={() => !manage && toggle(p)}>{p.title}</span>
+              {manage && <button className="tp-x" onClick={() => delPractice(p)} aria-label="刪除">×</button>}
+            </div>
+          )
+        })}
+        <div className="tp-add">
+          <input placeholder="加一個練習(例如:喝水前先深呼吸三次)" value={newP} onChange={(e) => setNewP(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addPractice()} />
+          <button className="ghost" onClick={addPractice} disabled={busy || !newP.trim()}>加入</button>
+        </div>
+      </section>
+
+      <section className="tp-sec">
+        <div className="tp-sh"><h2>所思所想</h2></div>
+        <textarea rows={3} placeholder="寫一句現在的感受或想法…" value={note} onChange={(e) => setNote(e.target.value)} />
+        <button className="primary tp-save" onClick={addNote} disabled={busy || !note.trim()}>記下來</button>
+      </section>
+
+      <section className="tp-sec">
+        <div className="tp-sh"><h2>時間線</h2></div>
+        {groups.length === 0 && <div className="muted tp-empty">打卡和記錄會出現在這裡。</div>}
+        {groups.map((g) => (
+          <div key={g.d} className="tp-day">
+            <div className="tp-dl">{dayLabel(g.d)}</div>
+            {g.items.map((l) => l.kind === 'check'
+              ? <div key={l.id} className="tp-ev chk">✓ {pn[l.practice_id] || '練習'}</div>
+              : <div key={l.id} className="tp-ev note" onClick={() => delNote(l)}>{l.body}</div>)}
+          </div>
+        ))}
+        {groups.length > 0 && <div className="muted tp-hint">點一則感想可刪除</div>}
+      </section>
+
+      {editing && <TopicEditor topic={editing} onClose={closeEdit} onSaved={saved} onDeleted={deleted} />}
+    </>
+  )
+}
+
+function TopicEditor({ topic, onClose, onSaved, onDeleted }) {
+  const isNew = !topic.id
+  const [title, setTitle] = useState(topic.title || '')
+  const [motto, setMotto] = useState(topic.motto || '')
+  const [days, setDays] = useState(topic.remind_days ?? 3)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    const close = () => closeRef.current()
+    const onKey = (e) => e.key === 'Escape' && close()
+    window.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    window.history.pushState({ e: 1 }, '')
+    window.addEventListener('popstate', close)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('popstate', close)
+      document.body.style.overflow = ''
+      if (window.history.state && window.history.state.e) window.history.back()
+    }
+  }, [])
+
+  const save = async (e) => {
+    e.preventDefault()
+    if (!title.trim()) { setErr('請輸入主題名稱'); return }
+    setBusy(true); setErr('')
+    const body = { title: title.trim(), motto: motto.trim() || null, remind_days: Number(days) || 3 }
+    const { error } = isNew ? await supabase.from('topics').insert(body) : await supabase.from('topics').update(body).eq('id', topic.id)
+    setBusy(false)
+    if (error) setErr(error.message); else onSaved()
+  }
+  const del = async () => {
+    if (!window.confirm('刪除這個主題?所有練習和記錄會一併刪除,無法復原。')) return
+    setBusy(true)
+    const { error } = await supabase.from('topics').delete().eq('id', topic.id)
+    setBusy(false)
+    if (error) setErr(error.message); else onDeleted()
+  }
+  return (
+    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="sheet" onSubmit={save}>
+        <div className="sheet-head">
+          <h2>{isNew ? '新增主題' : '編輯主題'}</h2>
+          <button type="button" className="x" onClick={onClose} aria-label="關閉"><Icon n="x" /></button>
+        </div>
+        <div className="sheet-body">
+          <input placeholder="主題(例如:節奏)" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={isNew} />
+          <textarea placeholder="一句核心的話(每次打開都會看到,例如:慢慢來,不用趕)" rows={3} value={motto} onChange={(e) => setMotto(e.target.value)} />
+          <label className="tp-rd">超過
+            <select value={days} onChange={(e) => setDays(e.target.value)}>
+              {[1, 2, 3, 5, 7, 14].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            天沒有記錄,就提醒我
+          </label>
+          {err && <div className="err">{err}</div>}
+        </div>
+        <div className="actions">
+          {!isNew && <button type="button" className="danger" onClick={del} disabled={busy}>刪除</button>}
+          <span className="sp" />
+          <button type="button" className="ghost" onClick={onClose}>取消</button>
+          <button className="primary" disabled={busy}>{busy ? '儲存中…' : '儲存'}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
