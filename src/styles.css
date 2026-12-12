@@ -688,3 +688,16 @@ mark { background: #ffe38a; color: inherit; border-radius: 3px; padding: 0 1px; 
 .tp-addbox textarea, .tp-addbox input { width: 100%; }
 .tp-addbox.edit { padding: 10px 0; }
 .tp-eb { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 更多 */
+.mo { display: none; }
+.more-h { margin: 6px 0 14px; }
+.more-list { display: grid; gap: 10px; }
+.more-item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; font-size: 17px; color: var(--ink); cursor: pointer; text-align: left; }
+.more-item .ti { font-size: 26px; color: var(--accent); }
+.more-item span { flex: 1; }
+.more-item i { font-style: normal; font-size: 24px; color: var(--muted); }
+@media (min-width: 800px) {
+  .mo { display: flex; }
+  .moreb, .moreback { display: none !important; }
+}
