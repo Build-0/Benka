@@ -33,6 +33,8 @@ export default function Topics() {
   const [err, setErr] = useState('')
   const [openId, setOpenId] = useState(() => cget('topic-open') || null)
   const [editing, setEditing] = useState(null)
+  const [view, setView] = useState(() => cget('topic-view') || 'list')
+  const pickView = (v) => { setView(v); cset('topic-view', v) }
 
   const load = async () => {
     const [a, b, c] = await Promise.all([
@@ -77,7 +79,16 @@ export default function Topics() {
       />
       {err && <div className="card errbox">讀取失敗:{err}</div>}
       {topics && topics.length === 0 && !err && <div className="empty muted">還沒有主題,按右下角「＋」建立第一個。</div>}
-      <div className="tp-list">
+      {topics && topics.length > 0 && (
+        <div className="tools tp-tools">
+          <span className="muted">{topics.length} 個主題</span>
+          <div className="tog" role="group" aria-label="檢視方式">
+            <button className={view === 'sq' ? 'on' : ''} onClick={() => pickView('sq')} aria-label="方格"><Icon n="layout-grid" /></button>
+            <button className={view === 'list' ? 'on' : ''} onClick={() => pickView('list')} aria-label="長條"><Icon n="list" /></button>
+          </div>
+        </div>
+      )}
+      <div className={'tp-list' + (view === 'sq' ? ' sq' : '')}>
         {(topics || []).map((t) => {
           const ps = pr.filter((x) => x.topic_id === t.id && x.kind !== 'trap')
           const ls = logs.filter((x) => x.topic_id === t.id)
