@@ -20,12 +20,10 @@ const dayLabel = (s) => {
 function stat(logs) {
   const days = new Set(logs.map((l) => l.log_date))
   const t = todayStr()
-  let cur = new Date()
-  if (!days.has(t)) cur.setDate(cur.getDate() - 1)
-  let streak = 0
-  while (days.has(ymd(cur))) { streak++; cur.setDate(cur.getDate() - 1) }
+  let week = 0
+  for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (days.has(ymd(d))) week++ }
   const last = [...days].sort().pop()
-  return { streak, since: last ? dayDiff(t, last) : null }
+  return { week, since: last ? dayDiff(t, last) : null }
 }
 
 export default function Topics() {
@@ -85,14 +83,14 @@ export default function Topics() {
           const ls = logs.filter((x) => x.topic_id === t.id)
           const done = ps.filter((x) => ls.some((l) => l.kind === 'check' && l.practice_id === x.id && l.log_date === t0)).length
           const s = stat(ls)
-          const nudge = s.since === null || s.since >= t.remind_days
+          const nudge = t.remind_days > 0 && (s.since === null || s.since >= t.remind_days)
           return (
             <article key={t.id} className="tp-card" onClick={() => open(t.id)}>
               <h3>{t.title}</h3>
               {t.motto && <p>{t.motto}</p>}
               <div className="tp-meta">
                 {ps.length > 0 && <span className={done === ps.length ? 'ok' : ''}>今日 {done}/{ps.length}</span>}
-                <span>{s.streak > 0 ? `連續 ${s.streak} 天` : '未開始連續'}</span>
+                <span>{s.since === null ? '' : s.since === 0 ? '今天有記錄' : `距上次 ${s.since} 天`}</span>
                 {nudge && <span className="warn">{s.since === null ? '還沒有記錄' : `已 ${s.since} 天沒記錄`}</span>}
               </div>
             </article>
@@ -114,7 +112,7 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
   const [err, setErr] = useState('')
   const pn = Object.fromEntries(practices.map((x) => [x.id, x.title]))
   const s = stat(logs)
-  const nudge = s.since === null || s.since >= topic.remind_days
+  const nudge = topic.remind_days > 0 && (s.since === null || s.since >= topic.remind_days)
   const checked = (pid) => logs.find((l) => l.kind === 'check' && l.practice_id === pid && l.log_date === t0)
   const done = practices.filter((x) => checked(x.id)).length
 
@@ -162,8 +160,8 @@ function Detail({ topic, practices, logs, reload, back, edit, editing, closeEdit
         </div>
         {topic.motto && <div className="tp-motto">{topic.motto}</div>}
         <div className="tp-meta lt">
-          <span>連續 {s.streak} 天</span>
-          {s.since !== null && <span>{s.since === 0 ? '今天已有記錄' : `距上次 ${s.since} 天`}</span>}
+          <span>近 7 天記錄 {s.week} 天</span>
+          {s.since !== null && <span>{s.since === 0 ? '今天有記錄' : `距上次 ${s.since} 天`}</span>}
         </div>
       </header>
 
@@ -226,7 +224,7 @@ function TopicEditor({ topic, onClose, onSaved, onDeleted }) {
   const isNew = !topic.id
   const [title, setTitle] = useState(topic.title || '')
   const [motto, setMotto] = useState(topic.motto || '')
-  const [days, setDays] = useState(topic.remind_days ?? 3)
+  const [days, setDays] = useState(topic.remind_days ?? 0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const closeRef = useRef(onClose)
@@ -250,7 +248,7 @@ function TopicEditor({ topic, onClose, onSaved, onDeleted }) {
     e.preventDefault()
     if (!title.trim()) { setErr('請輸入主題名稱'); return }
     setBusy(true); setErr('')
-    const body = { title: title.trim(), motto: motto.trim() || null, remind_days: Number(days) || 3 }
+    const body = { title: title.trim(), motto: motto.trim() || null, remind_days: Number(days) || 0 }
     const { error } = isNew ? await supabase.from('topics').insert(body) : await supabase.from('topics').update(body).eq('id', topic.id)
     setBusy(false)
     if (error) setErr(error.message); else onSaved()
@@ -272,11 +270,11 @@ function TopicEditor({ topic, onClose, onSaved, onDeleted }) {
         <div className="sheet-body">
           <input placeholder="主題(例如:節奏)" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={isNew} />
           <textarea placeholder="一句核心的話(每次打開都會看到,例如:慢慢來,不用趕)" rows={3} value={motto} onChange={(e) => setMotto(e.target.value)} />
-          <label className="tp-rd">超過
+          <label className="tp-rd">提醒
             <select value={days} onChange={(e) => setDays(e.target.value)}>
-              {[1, 2, 3, 5, 7, 14].map((n) => <option key={n} value={n}>{n}</option>)}
+              <option value={0}>不提醒(想做才做)</option>
+              {[3, 5, 7, 14].map((n) => <option key={n} value={n}>超過 {n} 天沒有記錄時提醒</option>)}
             </select>
-            天沒有記錄,就提醒我
           </label>
           {err && <div className="err">{err}</div>}
         </div>
