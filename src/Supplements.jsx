@@ -23,17 +23,19 @@ export default function Supplements() {
   useEffect(() => {
     supabase
       .from('supplements')
-      .select('id, name, dose_text, time_slots, is_active')
+      .select('id, name, dose_text, time_slots, is_active, status, timing_text, purpose')
       .order('sort_order')
       .then(({ data, error }) => {
         if (error) { setErr(error.message); setRows((r) => r || []) } else { setRows(data); cset('supp', data) }
       })
   }, [])
 
-  const act = (rows || []).filter((r) => r.is_active !== false)
+  const st = (r) => r.status || (r.is_active === false ? 'stopped' : 'daily')
+  const act = (rows || []).filter((r) => st(r) === 'daily')
+  const asNeeded = (rows || []).filter((r) => st(r) === 'as_needed')
+  const shelved = (rows || []).filter((r) => st(r) === 'shelved')
   const inSlot = (k) => act.filter((r) => (r.time_slots || []).includes(k))
-  const label = Object.fromEntries(SLOTS.map((x) => [x.key, x.label]))
-  const paused = (rows || []).filter((r) => r.is_active === false && (slot === 'all' || (r.time_slots || []).includes(slot)))
+  const paused = (rows || []).filter((r) => st(r) === 'stopped')
   const shown = slot === 'all' ? SLOTS : SLOTS.filter((s) => s.key === slot)
   const cur = TABS.find((s) => s.key === slot)
   const total = act.length
@@ -63,7 +65,7 @@ export default function Supplements() {
       </div>
       </div>
 
-      {rows && total === 0 && paused.length === 0 && <div className="empty muted">未有保健品。</div>}
+      {rows && total === 0 && paused.length === 0 && asNeeded.length === 0 && shelved.length === 0 && <div className="empty muted">未有保健品。</div>}
 
       {shown.map((s) => {
         const items = inSlot(s.key)
@@ -73,12 +75,14 @@ export default function Supplements() {
             {slot === 'all' && (
               <div className="grp"><Icon n={s.icon} />{s.label}<span className="gn">{items.length} 種</span></div>
             )}
-            <div className="tiles">
+            <div className="tiles sup">
               {items.map((r) => (
                 <div key={r.id} className="tile">
                   <div className="pill"><Icon n="pill" /></div>
                   <b>{r.name}</b>
                   <span className="dose">{r.dose_text || '—'}</span>
+                  {r.timing_text && <span className="when">{r.timing_text}</span>}
+                  {r.purpose && <span className="why">{r.purpose}</span>}
                 </div>
               ))}
             </div>
@@ -86,15 +90,44 @@ export default function Supplements() {
         )
       })}
 
-      {paused.length > 0 && (
+      {slot === 'all' && asNeeded.length > 0 && (
         <section className="paused">
-          <div className="grp">已暫停<span className="gn">{paused.length} 種</span></div>
-          <div className="tiles">
+          <div className="grp">看情況<span className="gn">{asNeeded.length} 種</span></div>
+          <div className="tiles sup">
+            {asNeeded.map((r) => (
+              <div key={r.id} className="tile">
+                <div className="pill"><Icon n="pill" /></div>
+                <b>{r.name}</b>
+                {r.purpose && <span className="why">{r.purpose}</span>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {slot === 'all' && shelved.length > 0 && (
+        <section className="paused">
+          <div className="grp">收埋<span className="gn">{shelved.length} 種</span></div>
+          <div className="tiles sup">
+            {shelved.map((r) => (
+              <div key={r.id} className="tile off">
+                <div className="pill"><Icon n="pill" /></div>
+                <b>{r.name}</b>
+                {r.purpose && <span className="why">{r.purpose}</span>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {slot === 'all' && paused.length > 0 && (
+        <section className="paused">
+          <div className="grp">已停(2026/12/19)<span className="gn">{paused.length} 種</span></div>
+          <div className="tiles sup">
             {paused.map((r) => (
               <div key={r.id} className="tile off">
                 <div className="pill"><Icon n="pill" /></div>
                 <b>{r.name}</b>
-                <span className="dose">{(r.time_slots || []).map((k) => label[k]).filter(Boolean).join('・') || '—'}</span>
               </div>
             ))}
           </div>
